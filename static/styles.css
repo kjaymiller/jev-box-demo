@@ -69,6 +69,18 @@ a { color: inherit; }
   letter-spacing: .04em;
   text-transform: uppercase;
 }
+.badges .repo-link {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #b1bac7;
+  background: rgba(255,255,255,.025);
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .04em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.badges .repo-link:hover { color: var(--accent); border-color: var(--accent); }
 .key-button {
   padding: 6px 10px;
   border: 1px solid #3a4658;
