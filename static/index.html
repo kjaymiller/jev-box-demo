@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A working demo of Jev 1.14's Box data type through OpenRouter.">
+  <title>Jev Box · Visual decisions, not captions</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Jev Box home"><span class="brand-mark">◧</span> jev<span>/box</span></a>
+      <div class="badges" aria-label="Technology">
+        <span>Jev 1.14</span>
+        <span>Decisions API</span>
+        <span>OpenRouter</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">NEW PRIMITIVE · BOX</p>
+      <h1>Find the thing.<br><span>Skip the paragraph.</span></h1>
+      <p class="lede">Jev 1.14 returns a typed bounding box—not a generated description. Upload a photo, name a target, and inspect the normalized coordinates and confidence.</p>
+    </section>
+
+    <section class="workspace" aria-label="Jev Box demo">
+      <div class="panel viewer-panel">
+        <div class="panel-head">
+          <span>01 · IMAGE</span>
+          <button id="sampleBtn" class="text-button" type="button">Try sample ↗</button>
+        </div>
+        <div id="dropzone" class="dropzone">
+          <input id="fileInput" type="file" accept="image/png,image/jpeg" hidden>
+          <div id="emptyState" class="empty-state">
+            <div class="upload-icon" aria-hidden="true">↥</div>
+            <h2>Drop an image here</h2>
+            <p>or choose a PNG / JPEG from your device</p>
+            <button id="uploadBtn" class="secondary-button" type="button">Choose image</button>
+          </div>
+          <div id="imageStage" class="image-stage" hidden>
+            <img id="preview" alt="Image selected for Jev to inspect">
+            <div id="boxOverlay" class="box-overlay" hidden>
+              <span id="boxLabel" class="box-label">target</span>
+            </div>
+          </div>
+        </div>
+        <p class="hint">PNG or JPEG · up to 8 MB · processed for this request only</p>
+      </div>
+
+      <div class="panel control-panel">
+        <div class="panel-head">
+          <span>02 · DECISION</span>
+          <span id="status" class="status" data-state="idle"><i></i><span>Ready</span></span>
+        </div>
+
+        <label for="target">Target description</label>
+        <textarea id="target" rows="3" maxlength="240" spellcheck="false">the cat's face in the photo</textarea>
+        <p class="field-hint">Describe the thing and where it is, e.g. “the red mug on the left”.</p>
+
+        <button id="locateBtn" class="primary-button" type="button" disabled>
+          <span class="button-label">Locate with Jev</span><span aria-hidden="true">→</span>
+        </button>
+
+        <div id="error" class="error" role="alert" hidden></div>
+
+        <div id="emptyResults" class="empty-results">
+          <span class="code-kicker">TYPED OUTPUT</span>
+          <code>{ type: "box", box: { top, right, bottom, left }, confidence }</code>
+          <p>No prose. No parsing. Branch on the answer.</p>
+        </div>
+
+        <div id="results" class="results" hidden>
+          <div class="metric-grid">
+            <div class="metric">
+              <span>Target present</span>
+              <strong id="present">—</strong>
+              <small>Noul probability</small>
+            </div>
+            <div class="metric">
+              <span>Box confidence</span>
+              <strong id="confidence">—</strong>
+              <small>Jev 1.14</small>
+            </div>
+          </div>
+
+          <div class="coordinates" aria-label="Bounding box coordinates">
+            <div><span>top</span><code id="top">—</code></div>
+            <div><span>right</span><code id="right">—</code></div>
+            <div><span>bottom</span><code id="bottom">—</code></div>
+            <div><span>left</span><code id="left">—</code></div>
+          </div>
+
+          <div class="meta">
+            <span id="model">—</span>
+            <span id="latency">—</span>
+            <span id="cost">—</span>
+          </div>
+
+          <details>
+            <summary>Raw typed response</summary>
+            <pre id="raw"></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="explainer" aria-label="How it works">
+      <article><span>01</span><h3>State</h3><p>A photo plus the target you want to find.</p></article>
+      <article><span>02</span><h3>Question</h3><p><code>{ type: "box", instructions: "…" }</code></p></article>
+      <article><span>03</span><h3>Typed answer</h3><p>Four normalized edges and a confidence score.</p></article>
+    </section>
+
+    <footer>
+      <span>TypeSafe Jev on OpenRouter · Sprite demo</span>
+      <a href="https://openrouter.ai/docs/guides/community/jev" target="_blank" rel="noreferrer">Jev docs ↗</a>
+    </footer>
+  </main>
+</body>
+</html>
