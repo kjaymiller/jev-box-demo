@@ -15,6 +15,7 @@ The app also asks a `noul` presence question in the same request. That matters b
 - A browser overlay drawn directly from the typed coordinates
 - A **Crop to box / Whole image** toggle that renders the selected region on a canvas
 - Automatic image normalization to Jev's dimension limits
+- An adjustable **presence threshold** (default 50%) that returns **No result** when Jev's Noul probability is too low
 - A bring-your-own-key prompt for OpenRouter
 - Model, latency, token cost, and the raw response
 - No image persistence and no server-side key storage
@@ -80,17 +81,22 @@ Required header: `X-OpenRouter-Key: sk-or-v1-...`
 ```json
 {
   "image": "data:image/jpeg;base64,...",
-  "target": "the cat's face in the photo"
+  "target": "the cat's face in the photo",
+  "threshold": 0.5
 }
 ```
 
 Missing or rejected keys return `401` with a `code` of `key_required` or `key_invalid`.
+
+`threshold` is optional and defaults to `0.5`. It applies to the **Noul presence probability**, not the Box confidence. When `present < threshold`, the response has `found: false`, `box: null`, and `confidence: null`; the raw Jev answer is still included for inspection. The slider in the UI re-applies the threshold to the last response without another API call.
 
 Response (abridged):
 
 ```json
 {
   "ok": true,
+  "found": true,
+  "threshold": 0.5,
   "target": "the cat's face in the photo",
   "present": 0.98,
   "box": { "top": 0.09, "bottom": 0.58, "left": 0.3, "right": 0.66 },
@@ -101,7 +107,7 @@ Response (abridged):
 }
 ```
 
-`GET /api/health` returns the configured model and `auth: "user-openrouter-key"`.
+`GET /api/health` returns the configured model, `auth: "user-openrouter-key"`, and `default_threshold: 0.5`.
 
 ## Deploy to a named Sprite
 

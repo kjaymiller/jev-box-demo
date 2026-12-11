@@ -25,6 +25,7 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_BODY_BYTES = 12 * 1024 * 1024
 MIN_IMAGE_SIDE = 280
 MAX_IMAGE_SIDE = 1568
+DEFAULT_THRESHOLD = 0.5
 DATA_URL_RE = re.compile(r"^data:image/(png|jpeg);base64,([A-Za-z0-9+/=\s]+)$")
 
 
@@ -55,6 +56,15 @@ def validate_target(target: object) -> str:
     if not 2 <= len(target) <= 240:
         raise InputError("target must be between 2 and 240 characters")
     return target
+
+
+def validate_threshold(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise InputError("threshold must be a number between 0 and 1")
+    threshold = float(value)
+    if not 0 <= threshold <= 1:
+        raise InputError("threshold must be a number between 0 and 1")
+    return threshold
 
 
 def image_dimensions(raw: bytes, kind: str) -> tuple[int, int]:
@@ -180,7 +190,8 @@ def call_decisions(payload: dict, api_key: str) -> dict:
         raise UpstreamError(f"Invalid response from OpenRouter: {exc}") from exc
 
 
-def parse_decision(response: dict) -> dict:
+def parse_decision(response: dict, threshold: float = DEFAULT_THRESHOLD) -> dict:
+    threshold = validate_threshold(threshold)
     answers = response.get("answers")
     if not isinstance(answers, dict):
         raise UpstreamError("OpenRouter response did not contain answers")
@@ -204,9 +215,16 @@ def parse_decision(response: dict) -> dict:
 
     present = answers.get("present")
     present_probability = present.get("noul") if isinstance(present, dict) else None
+    found = (
+        isinstance(present_probability, (int, float))
+        and not isinstance(present_probability, bool)
+        and float(present_probability) >= threshold
+    )
     return {
-        "box": edges,
-        "confidence": answer.get("confidence"),
+        "found": found,
+        "threshold": threshold,
+        "box": edges if found else None,
+        "confidence": answer.get("confidence") if found else None,
         "present": present_probability,
         "model": response.get("model"),
         "provider": response.get("provider"),
@@ -216,13 +234,19 @@ def parse_decision(response: dict) -> dict:
     }
 
 
-def locate(image: object, target: object, api_key: str) -> dict:
+def locate(
+    image: object,
+    target: object,
+    api_key: str,
+    threshold: float = DEFAULT_THRESHOLD,
+) -> dict:
     clean_target = validate_target(target)
+    clean_threshold = validate_threshold(threshold)
     validate_image(image)
     payload = build_decision_request(image, clean_target)
     started = time.monotonic()
     response = call_decisions(payload, api_key)
-    result = parse_decision(response)
+    result = parse_decision(response, clean_threshold)
     result["latency_ms"] = round((time.monotonic() - started) * 1000)
     result["target"] = clean_target
     return result
@@ -284,6 +308,7 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "model": MODEL,
                     "auth": "user-openrouter-key",
+                    "default_threshold": DEFAULT_THRESHOLD,
                 },
             )
             return
@@ -333,7 +358,12 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(body, dict):
                 raise InputError("JSON body must be an object")
-            result = locate(body.get("image"), body.get("target"), api_key)
+            result = locate(
+                body.get("image"),
+                body.get("target"),
+                api_key,
+                body.get("threshold", DEFAULT_THRESHOLD),
+            )
             self.send_json(200, {"ok": True, **result})
         except InputError as exc:
             self.send_json(400, {"error": str(exc)})

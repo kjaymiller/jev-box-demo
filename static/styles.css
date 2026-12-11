@@ -292,7 +292,50 @@ a { color: inherit; }
   line-height: 1.5;
 }
 .hint { margin: 12px 2px 0; }
-.field-hint { margin: 8px 0 20px; }
+.field-hint { margin: 8px 0 16px; }
+
+.threshold-control { margin: 0 0 20px; }
+.threshold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 9px;
+}
+.threshold-head label { margin: 0; color: #c7cfd9; font-size: 12px; font-weight: 600; }
+.threshold-head output {
+  min-width: 44px;
+  padding: 3px 7px;
+  border: 1px solid #303948;
+  border-radius: 6px;
+  color: var(--accent);
+  background: #0c1016;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+.threshold-control input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.range-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: #657184;
+  font-size: 10px;
+}
+.no-result {
+  margin-bottom: 12px;
+  padding: 15px;
+  border: 1px solid rgba(255,196,120,.3);
+  border-radius: 10px;
+  color: #ffd59a;
+  background: rgba(255,180,80,.07);
+  font-size: 13px;
+  line-height: 1.55;
+}
 
 .control-panel { display: flex; flex-direction: column; }
 .control-panel label {

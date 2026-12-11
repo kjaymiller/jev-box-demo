@@ -72,6 +72,15 @@
         <textarea id="target" rows="3" maxlength="240" spellcheck="false">the cat's face in the photo</textarea>
         <p class="field-hint">Describe the thing and where it is. Enter to locate · Shift+Enter for a new line.</p>
 
+        <div class="threshold-control">
+          <div class="threshold-head">
+            <label for="threshold">Presence threshold</label>
+            <output id="thresholdValue" for="threshold">50%</output>
+          </div>
+          <input id="threshold" type="range" min="0" max="1" step="0.01" value="0.50">
+          <div class="range-labels"><span>Show more</span><span>Only confident</span></div>
+        </div>
+
         <button id="locateBtn" class="primary-button" type="button" disabled>
           <span class="button-label">Locate with Jev</span><span aria-hidden="true">→</span>
         </button>
@@ -85,7 +94,8 @@
         </div>
 
         <div id="results" class="results" hidden>
-          <div class="metric-grid">
+          <div id="noResult" class="no-result" role="status" hidden></div>
+          <div id="metricGrid" class="metric-grid">
             <div class="metric">
               <span>Target present</span>
               <strong id="present">—</strong>
@@ -98,7 +108,7 @@
             </div>
           </div>
 
-          <div class="coordinates" aria-label="Bounding box coordinates">
+          <div id="coordinates" class="coordinates" aria-label="Bounding box coordinates">
             <div><span>top</span><code id="top">—</code></div>
             <div><span>right</span><code id="right">—</code></div>
             <div><span>bottom</span><code id="bottom">—</code></div>

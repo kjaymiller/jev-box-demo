@@ -76,9 +76,10 @@ function loadApp() {
   const ids = [
     "dropzone", "fileInput", "emptyState", "imageStage", "preview",
     "boxOverlay", "boxLabel", "cropStage", "cropCanvas", "wholeViewBtn",
-    "cropViewBtn", "viewSize", "target", "locateBtn", "sampleBtn",
-    "uploadBtn", "status", "error", "emptyResults", "results", "raw",
-    "keyModal", "keyForm", "apiKeyInput", "keyError", "keyBtn",
+    "cropViewBtn", "viewSize", "target", "threshold", "thresholdValue",
+    "locateBtn", "sampleBtn", "uploadBtn", "status", "error",
+    "emptyResults", "results", "noResult", "metricGrid", "coordinates",
+    "raw", "keyModal", "keyForm", "apiKeyInput", "keyError", "keyBtn",
     "keyStatus", "forgetKeyBtn",
   ];
   for (const id of ids) elements[id] = makeElement(id);
@@ -181,6 +182,109 @@ test("crop view is unavailable until a box exists", () => {
   `, context);
   assert.equal(vm.runInContext("state.view", context), "whole");
   assert.equal(elements.cropStage.hidden, true);
+});
+
+test("below-threshold answers render no result and hide the box", () => {
+  const { context, elements } = loadApp();
+  vm.runInContext(`
+    state.image = "data:image/jpeg;base64,test";
+    state.width = 1000;
+    state.height = 500;
+    renderAnswer({
+      found: false,
+      present: 0.2,
+      threshold: 0.5,
+      box: null,
+      confidence: null,
+      target: "the cat",
+      model: "typesafe/jev-1.14-20261014",
+      latency_ms: 12,
+      usage: { cost: 0.001 },
+      raw: { answers: {} }
+    });
+  `, context);
+  assert.equal(elements.noResult.hidden, false);
+  assert.equal(elements.metricGrid.hidden, true);
+  assert.equal(elements.coordinates.hidden, true);
+  assert.equal(elements.boxOverlay.hidden, true);
+  assert.equal(elements.cropViewBtn.disabled, true);
+  assert.equal(vm.runInContext("state.box", context), null);
+  assert.match(elements.noResult.textContent, /20\.0%/);
+  assert.match(elements.noResult.textContent, /50\.0%/);
+});
+
+test("above-threshold answers restore the box and metrics", () => {
+  const { context, elements } = loadApp();
+  vm.runInContext(`
+    state.image = "data:image/jpeg;base64,test";
+    state.width = 1000;
+    state.height = 500;
+    renderAnswer({
+      found: true,
+      present: 0.9,
+      threshold: 0.5,
+      box: { top: 0.1, bottom: 0.6, left: 0.2, right: 0.7 },
+      confidence: 0.9,
+      target: "the cat",
+      model: "typesafe/jev-1.14-20261014",
+      latency_ms: 12,
+      usage: { cost: 0.001 },
+      raw: { answers: {} }
+    });
+  `, context);
+  assert.equal(elements.noResult.hidden, true);
+  assert.equal(elements.metricGrid.hidden, false);
+  assert.equal(elements.coordinates.hidden, false);
+  assert.equal(elements.cropViewBtn.disabled, false);
+  assert.equal(vm.runInContext("state.box.left", context), 0.2);
+});
+
+test("the presence threshold is adjustable", () => {
+  const { context, elements } = loadApp();
+  elements.threshold.value = "0.75";
+  for (const handler of elements.threshold.listeners.input) handler();
+  assert.equal(vm.runInContext("state.threshold", context), 0.75);
+  assert.equal(elements.thresholdValue.textContent, "75%");
+});
+
+test("threshold changes re-evaluate the last response without a new request", () => {
+  const { context, elements } = loadApp();
+  vm.runInContext(`
+    state.image = "data:image/jpeg;base64,test";
+    state.width = 1000;
+    state.height = 500;
+    renderAnswer({
+      found: true,
+      present: 0.8,
+      threshold: 0.5,
+      box: { top: 0.1, bottom: 0.6, left: 0.2, right: 0.7 },
+      confidence: 0.9,
+      target: "the cat",
+      model: "typesafe/jev-1.14-20261014",
+      latency_ms: 12,
+      usage: { cost: 0.001 },
+      raw: { answers: {
+        present: { type: "noul", noul: 0.8 },
+        target: {
+          type: "box",
+          box: { top: 0.1, bottom: 0.6, left: 0.2, right: 0.7 },
+          confidence: 0.9
+        }
+      } }
+    });
+  `, context);
+
+  elements.threshold.value = "0.9";
+  for (const handler of elements.threshold.listeners.input) handler();
+  assert.equal(vm.runInContext("state.box", context), null);
+  assert.equal(elements.noResult.hidden, false);
+  assert.equal(elements.metricGrid.hidden, true);
+
+  elements.threshold.value = "0.7";
+  for (const handler of elements.threshold.listeners.input) handler();
+  assert.equal(vm.runInContext("state.box.left", context), 0.2);
+  assert.equal(elements.noResult.hidden, true);
+  assert.equal(elements.metricGrid.hidden, false);
 });
 
 test("setImage normalizes uploads into Jev's dimension bounds", async () => {

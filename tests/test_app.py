@@ -96,6 +96,43 @@ class DecisionTests(unittest.TestCase):
         })
         self.assertEqual(result["present"], 0.98)
         self.assertEqual(result["confidence"], 0.91)
+        self.assertEqual(result["found"], True)
+        self.assertEqual(result["threshold"], 0.5)
+
+    def test_parse_decision_below_threshold_returns_no_result(self):
+        result = app.parse_decision({
+            "answers": {
+                "present": {"type": "noul", "noul": 0.2},
+                "target": {
+                    "type": "box",
+                    "box": {"top": 0.1, "bottom": 0.6, "left": 0.2, "right": 0.7},
+                    "confidence": 0.8,
+                },
+            },
+        }, threshold=0.5)
+        self.assertEqual(result["found"], False)
+        self.assertIsNone(result["box"])
+        self.assertIsNone(result["confidence"])
+        self.assertEqual(result["present"], 0.2)
+        self.assertIn("box", result["raw"]["answers"]["target"])
+
+    def test_parse_decision_threshold_is_inclusive(self):
+        result = app.parse_decision({
+            "answers": {
+                "present": {"type": "noul", "noul": 0.5},
+                "target": {
+                    "type": "box",
+                    "box": {"top": 0.1, "bottom": 0.6, "left": 0.2, "right": 0.7},
+                    "confidence": 0.8,
+                },
+            },
+        }, threshold=0.5)
+        self.assertEqual(result["found"], True)
+
+    def test_validate_threshold_rejects_invalid_values(self):
+        for value in (-0.1, 1.1, "0.5", True, None):
+            with self.assertRaises(app.InputError):
+                app.validate_threshold(value)
 
     def test_parse_decision_rejects_non_box_answer(self):
         with self.assertRaises(app.UpstreamError):
@@ -111,11 +148,14 @@ class DecisionTests(unittest.TestCase):
     def test_locate_calls_upstream_and_adds_latency(self):
         response = {
             "model": "typesafe/jev-1.14-20261014",
-            "answers": {"target": {
-                "type": "box",
-                "box": {"top": 0.1, "bottom": 0.6, "left": 0.2, "right": 0.7},
-                "confidence": 0.9,
-            }},
+            "answers": {
+                "present": {"type": "noul", "noul": 0.98},
+                "target": {
+                    "type": "box",
+                    "box": {"top": 0.1, "bottom": 0.6, "left": 0.2, "right": 0.7},
+                    "confidence": 0.9,
+                },
+            },
         }
         with mock.patch.object(app, "call_decisions", return_value=response) as call:
             result = app.locate(
@@ -124,6 +164,7 @@ class DecisionTests(unittest.TestCase):
                 TEST_OPENROUTER_KEY,
             )
         self.assertEqual(result["target"], "the red mug")
+        self.assertEqual(result["found"], True)
         self.assertIn("latency_ms", result)
         self.assertEqual(call.call_args.args[0]["questions"]["target"]["type"], "box")
         self.assertEqual(call.call_args.args[1], TEST_OPENROUTER_KEY)

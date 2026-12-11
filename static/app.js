@@ -10,6 +10,8 @@ const state = {
   box: null,
   view: "whole",
   apiKey: null,
+  threshold: 0.5,
+  lastResult: null,
 };
 const KEY_STORAGE = "jev-box-openrouter-key";
 
@@ -27,6 +29,8 @@ const elements = {
   cropViewBtn: $("cropViewBtn"),
   viewSize: $("viewSize"),
   target: $("target"),
+  threshold: $("threshold"),
+  thresholdValue: $("thresholdValue"),
   locateBtn: $("locateBtn"),
   sampleBtn: $("sampleBtn"),
   uploadBtn: $("uploadBtn"),
@@ -34,6 +38,9 @@ const elements = {
   error: $("error"),
   emptyResults: $("emptyResults"),
   results: $("results"),
+  noResult: $("noResult"),
+  metricGrid: $("metricGrid"),
+  coordinates: $("coordinates"),
   raw: $("raw"),
   keyModal: $("keyModal"),
   keyForm: $("keyForm"),
@@ -157,8 +164,12 @@ function setView(mode) {
 
 function resetAnswer() {
   state.box = null;
+  state.lastResult = null;
   elements.results.hidden = true;
   elements.emptyResults.hidden = false;
+  elements.noResult.hidden = true;
+  elements.metricGrid.hidden = false;
+  elements.coordinates.hidden = false;
   elements.boxOverlay.hidden = true;
   elements.cropViewBtn.disabled = true;
   elements.wholeViewBtn.disabled = !state.image;
@@ -291,6 +302,32 @@ function coordinate(edge, value, size) {
 }
 
 function renderAnswer(result) {
+  state.lastResult = result;
+  const usage = result.usage || {};
+  $("model").textContent = result.model || "typesafe/jev-1.14";
+  $("latency").textContent = `${result.latency_ms} ms`;
+  $("cost").textContent =
+    typeof usage.cost === "number" ? `$${usage.cost.toFixed(6)}` : "cost n/a";
+  elements.raw.textContent = JSON.stringify(result.raw, null, 2);
+
+  elements.emptyResults.hidden = true;
+  elements.results.hidden = false;
+
+  if (!result.found) {
+    state.box = null;
+    elements.boxOverlay.hidden = true;
+    elements.cropViewBtn.disabled = true;
+    elements.wholeViewBtn.disabled = !state.image;
+    elements.noResult.hidden = false;
+    elements.noResult.textContent =
+      `No result: target present ${percent(result.present)} is below the ` +
+      `${percent(result.threshold)} presence threshold.`;
+    elements.metricGrid.hidden = true;
+    elements.coordinates.hidden = true;
+    setView("whole");
+    return;
+  }
+
   const box = result.box;
   elements.boxOverlay.style.left = `${box.left * 100}%`;
   elements.boxOverlay.style.top = `${box.top * 100}%`;
@@ -302,6 +339,9 @@ function renderAnswer(result) {
   state.box = result.box;
   elements.cropViewBtn.disabled = false;
   elements.wholeViewBtn.disabled = false;
+  elements.noResult.hidden = true;
+  elements.metricGrid.hidden = false;
+  elements.coordinates.hidden = false;
   setView("whole");
 
   $("present").textContent = percent(result.present);
@@ -310,16 +350,6 @@ function renderAnswer(result) {
   $("right").textContent = coordinate("right", box.right, state.width);
   $("bottom").textContent = coordinate("bottom", box.bottom, state.height);
   $("left").textContent = coordinate("left", box.left, state.width);
-
-  const usage = result.usage || {};
-  $("model").textContent = result.model || "typesafe/jev-1.14";
-  $("latency").textContent = `${result.latency_ms} ms`;
-  $("cost").textContent =
-    typeof usage.cost === "number" ? `$${usage.cost.toFixed(6)}` : "cost n/a";
-  elements.raw.textContent = JSON.stringify(result.raw, null, 2);
-
-  elements.emptyResults.hidden = true;
-  elements.results.hidden = false;
 }
 
 async function locate() {
@@ -342,7 +372,11 @@ async function locate() {
         "Content-Type": "application/json",
         "X-OpenRouter-Key": state.apiKey,
       },
-      body: JSON.stringify({ image: state.image, target: elements.target.value }),
+      body: JSON.stringify({
+        image: state.image,
+        target: elements.target.value,
+        threshold: state.threshold,
+      }),
     });
     const result = await response.json();
     if (response.status === 401) {
@@ -357,7 +391,7 @@ async function locate() {
     }
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
     renderAnswer(result);
-    setStatus("Box returned", "success");
+    setStatus(result.found ? "Box returned" : "No result", result.found ? "success" : "idle");
   } catch (error) {
     showError(error.message);
     setStatus("Needs attention", "error");
@@ -374,6 +408,27 @@ elements.fileInput.addEventListener("change", () => readFile(elements.fileInput.
 elements.sampleBtn.addEventListener("click", () => loadSample({ run: true }));
 elements.locateBtn.addEventListener("click", locate);
 elements.target.addEventListener("input", resetAnswer);
+elements.threshold.addEventListener("input", () => {
+  state.threshold = Number(elements.threshold.value);
+  elements.thresholdValue.textContent = `${Math.round(state.threshold * 100)}%`;
+  if (!state.lastResult || !state.lastResult.raw) return;
+
+  const raw = state.lastResult.raw;
+  const answers = raw.answers || {};
+  const presentAnswer = answers.present || {};
+  const targetAnswer = answers.target || {};
+  const present = typeof presentAnswer.noul === "number" ? presentAnswer.noul : null;
+  const found = present !== null && present >= state.threshold;
+  renderAnswer({
+    ...state.lastResult,
+    found,
+    threshold: state.threshold,
+    present,
+    box: found ? targetAnswer.box : null,
+    confidence: found ? targetAnswer.confidence : null,
+    raw,
+  });
+});
 elements.target.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
@@ -412,5 +467,6 @@ if (savedKey && savedKey.startsWith("sk-or-") && savedKey.length >= 20) {
   writeStoredKey(null);
 }
 updateKeyUI();
+elements.thresholdValue.textContent = `${Math.round(state.threshold * 100)}%`;
 if (!state.apiKey) openKeyModal();
 loadSample();
