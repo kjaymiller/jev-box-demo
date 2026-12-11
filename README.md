@@ -15,6 +15,7 @@ The app also asks a `noul` presence question in the same request. That matters b
 - A browser overlay drawn directly from the typed coordinates
 - A **Crop to box / Whole image** toggle that renders the selected region on a canvas
 - Automatic image normalization to Jev's dimension limits
+- Paste, drag-and-drop, or browse for an image
 - An adjustable **presence threshold** (default 50%) that returns **No result** when Jev's Noul probability is too low
 - A bring-your-own-key prompt for OpenRouter
 - Model, latency, token cost, and the raw response

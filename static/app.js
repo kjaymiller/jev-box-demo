@@ -460,6 +460,18 @@ elements.dropzone.addEventListener("drop", (event) => {
   readFile(event.dataTransfer.files[0]);
 });
 
+document.addEventListener("paste", (event) => {
+  const items = Array.from(event.clipboardData?.items || []);
+  const imageItem = items.find(
+    (item) => item.kind === "file" && item.type.startsWith("image/")
+  );
+  if (!imageItem) return;
+  const file = imageItem.getAsFile();
+  if (!file) return;
+  event.preventDefault();
+  readFile(file);
+});
+
 const savedKey = readStoredKey();
 if (savedKey && savedKey.startsWith("sk-or-") && savedKey.length >= 20) {
   state.apiKey = savedKey;

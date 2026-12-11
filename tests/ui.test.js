@@ -102,6 +102,7 @@ function loadApp() {
 
   const document = {
     body: { style: {} },
+    listeners: {},
     getElementById(id) {
       if (!elements[id]) elements[id] = makeElement(id);
       return elements[id];
@@ -119,13 +120,30 @@ function loadApp() {
         toDataURL: (mime) => `data:${mime};base64,bm9ybWFsaXplZA==`,
       };
     },
-    addEventListener() {},
+    addEventListener(type, handler) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(handler);
+    },
   };
+  class FakeFileReader {
+    constructor() {
+      this.result = null;
+      this.onload = null;
+      this.onerror = null;
+    }
+    readAsDataURL() {
+      this.result = "data:image/png;base64,b3JpZ2luYWw=";
+      queueMicrotask(() => {
+        if (this.onload) this.onload();
+      });
+    }
+  }
   const storage = new Map();
   const context = vm.createContext({
     console,
     document,
     Image: FakeImage,
+    FileReader: FakeFileReader,
     TEST_OPENROUTER_KEY,
     setTimeout,
     sessionStorage: {
@@ -141,7 +159,7 @@ function loadApp() {
     context
   );
   vm.runInContext(fs.readFileSync(path.join(ROOT, "static/app.js"), "utf8"), context);
-  return { context, elements, drawCalls, storage };
+  return { context, elements, drawCalls, storage, document };
 }
 
 test("crop view draws the generated box and whole view restores the image", () => {
@@ -338,6 +356,34 @@ test("Enter locates while Shift+Enter leaves the newline alone", () => {
   for (const handler of fresh.elements.target.listeners.keydown) handler(shiftEnter);
   assert.equal(shiftEnter.defaultPrevented, false);
   assert.equal(vm.runInContext("state.busy", fresh.context), false);
+});
+
+test("pasting an image loads it and leaves text paste alone", async () => {
+  const { context, elements, document } = loadApp();
+  const file = { type: "image/png", size: 1024 };
+  const imagePaste = {
+    clipboardData: {
+      items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
+    },
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  };
+  for (const handler of document.listeners.paste) handler(imagePaste);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(imagePaste.defaultPrevented, true);
+  assert.equal(
+    vm.runInContext("state.image", context),
+    "data:image/png;base64,bm9ybWFsaXplZA=="
+  );
+  assert.equal(elements.locateBtn.disabled, false);
+
+  const textPaste = {
+    clipboardData: { items: [{ kind: "string", type: "text/plain" }] },
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  };
+  for (const handler of document.listeners.paste) handler(textPaste);
+  assert.equal(textPaste.defaultPrevented, false);
 });
 
 test("setApiKey stores a valid key and updates the UI", () => {
