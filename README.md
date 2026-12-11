@@ -13,8 +13,11 @@ The app also asks a `noul` presence question in the same request. That matters b
 - `box` question → `{ top, right, bottom, left }` as normalized image fractions, plus `confidence`
 - `noul` question → probability that the target is actually present
 - A browser overlay drawn directly from the typed coordinates
+- A **Crop to box / Whole image** toggle that renders the selected region on a canvas
 - Model, latency, token cost, and the raw response
 - No API key in browser code and no image persistence
+
+The crop is rendered locally in the browser from the original image and the returned edges; switching views does not upload the image again.
 
 ## Architecture
 
@@ -40,6 +43,7 @@ Run the tests:
 
 ```bash
 python3 -m unittest discover -s tests -v
+node --test tests/*.test.js
 ```
 
 ## Configuration

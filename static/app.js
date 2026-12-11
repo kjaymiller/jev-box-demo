@@ -1,7 +1,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { image: null, width: 0, height: 0, busy: false };
+const { cropPixels } = globalThis.JevGeometry;
+const state = { image: null, width: 0, height: 0, busy: false, box: null, view: "whole" };
 
 const elements = {
   dropzone: $("dropzone"),
@@ -11,6 +12,11 @@ const elements = {
   preview: $("preview"),
   boxOverlay: $("boxOverlay"),
   boxLabel: $("boxLabel"),
+  cropStage: $("cropStage"),
+  cropCanvas: $("cropCanvas"),
+  wholeViewBtn: $("wholeViewBtn"),
+  cropViewBtn: $("cropViewBtn"),
+  viewSize: $("viewSize"),
   target: $("target"),
   locateBtn: $("locateBtn"),
   sampleBtn: $("sampleBtn"),
@@ -32,10 +38,47 @@ function showError(message) {
   elements.error.hidden = !message;
 }
 
+function setView(mode) {
+  const canCrop = Boolean(state.box && state.width > 0 && state.height > 0);
+  state.view = mode === "crop" && canCrop ? "crop" : "whole";
+
+  if (state.view === "crop") {
+    const rect = cropPixels(state.box, state.width, state.height);
+    const canvas = elements.cropCanvas;
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(
+      elements.preview,
+      rect.left, rect.top, rect.width, rect.height,
+      0, 0, rect.width, rect.height
+    );
+    elements.imageStage.hidden = true;
+    elements.cropStage.hidden = false;
+    elements.viewSize.textContent = `${rect.width} × ${rect.height}px · crop`;
+  } else {
+    elements.cropStage.hidden = true;
+    elements.imageStage.hidden = !state.image;
+    elements.viewSize.textContent = state.width
+      ? `${state.width} × ${state.height}px · whole`
+      : "—";
+  }
+
+  const cropActive = state.view === "crop";
+  elements.cropViewBtn.classList.toggle("is-active", cropActive);
+  elements.wholeViewBtn.classList.toggle("is-active", !cropActive);
+  elements.cropViewBtn.setAttribute("aria-pressed", String(cropActive));
+  elements.wholeViewBtn.setAttribute("aria-pressed", String(!cropActive));
+}
+
 function resetAnswer() {
+  state.box = null;
   elements.results.hidden = true;
   elements.emptyResults.hidden = false;
   elements.boxOverlay.hidden = true;
+  elements.cropViewBtn.disabled = true;
+  elements.wholeViewBtn.disabled = !state.image;
+  setView("whole");
   showError("");
 }
 
@@ -45,6 +88,9 @@ function setImage(dataUrl) {
     elements.preview.onload = () => {
       state.width = elements.preview.naturalWidth;
       state.height = elements.preview.naturalHeight;
+      if (state.view === "whole") {
+        elements.viewSize.textContent = `${state.width} × ${state.height}px · whole`;
+      }
       resolve();
     };
   });
@@ -110,6 +156,11 @@ function renderAnswer(result) {
   elements.boxLabel.textContent = result.target;
   elements.boxOverlay.hidden = false;
 
+  state.box = result.box;
+  elements.cropViewBtn.disabled = false;
+  elements.wholeViewBtn.disabled = false;
+  setView("whole");
+
   $("present").textContent = percent(result.present);
   $("confidence").textContent = percent(result.confidence);
   $("top").textContent = coordinate("top", box.top, state.height);
@@ -163,6 +214,8 @@ elements.fileInput.addEventListener("change", () => readFile(elements.fileInput.
 elements.sampleBtn.addEventListener("click", () => loadSample({ run: true }));
 elements.locateBtn.addEventListener("click", locate);
 elements.target.addEventListener("input", resetAnswer);
+elements.wholeViewBtn.addEventListener("click", () => setView("whole"));
+elements.cropViewBtn.addEventListener("click", () => setView("crop"));
 
 for (const eventName of ["dragenter", "dragover"]) {
   elements.dropzone.addEventListener(eventName, (event) => {

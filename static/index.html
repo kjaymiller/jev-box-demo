@@ -6,6 +6,7 @@
   <meta name="description" content="A working demo of Jev 1.14's Box data type through OpenRouter.">
   <title>Jev Box · Visual decisions, not captions</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/geometry.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,13 @@
           <span>01 · IMAGE</span>
           <button id="sampleBtn" class="text-button" type="button">Try sample ↗</button>
         </div>
+        <div class="viewer-toolbar">
+          <div class="view-switch" role="group" aria-label="Image view">
+            <button id="wholeViewBtn" class="view-button is-active" type="button" aria-pressed="true" disabled>Whole image</button>
+            <button id="cropViewBtn" class="view-button" type="button" aria-pressed="false" disabled>Crop to box</button>
+          </div>
+          <span id="viewSize" class="view-size">—</span>
+        </div>
         <div id="dropzone" class="dropzone">
           <input id="fileInput" type="file" accept="image/png,image/jpeg" hidden>
           <div id="emptyState" class="empty-state">
@@ -44,6 +52,9 @@
             <div id="boxOverlay" class="box-overlay" hidden>
               <span id="boxLabel" class="box-label">target</span>
             </div>
+          </div>
+          <div id="cropStage" class="crop-stage" hidden>
+            <canvas id="cropCanvas" aria-label="Image cropped to the Jev bounding box"></canvas>
           </div>
         </div>
         <p class="hint">PNG or JPEG · up to 8 MB · processed for this request only</p>
