@@ -17,6 +17,7 @@
         <span>Jev 1.14</span>
         <span>Decisions API</span>
         <span>OpenRouter</span>
+        <button id="keyBtn" class="key-button" type="button">API key · <span id="keyStatus">required</span></button>
       </div>
     </header>
 
@@ -128,5 +129,25 @@
       <a href="https://openrouter.ai/docs/guides/community/jev" target="_blank" rel="noreferrer">Jev docs ↗</a>
     </footer>
   </main>
+
+  <div id="keyModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
+      <p class="eyebrow">OPENROUTER ACCESS</p>
+      <h2 id="keyTitle">Bring your own API key</h2>
+      <p class="modal-copy">Jev calls are billed to your OpenRouter account. The key stays in this tab’s session storage and is sent only to this app’s server to call OpenRouter. It is never saved on the server.</p>
+      <form id="keyForm">
+        <label for="apiKeyInput">OpenRouter API key</label>
+        <input id="apiKeyInput" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false" required>
+        <div id="keyError" class="error" role="alert" hidden></div>
+        <button class="primary-button" type="submit">
+          <span>Save key &amp; continue</span><span aria-hidden="true">→</span>
+        </button>
+      </form>
+      <div class="modal-footer">
+        <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Get an OpenRouter key ↗</a>
+        <button id="forgetKeyBtn" class="text-button" type="button" hidden>Forget saved key</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

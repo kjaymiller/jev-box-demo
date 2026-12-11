@@ -1,10 +1,12 @@
 import base64
+import io
 import json
 import struct
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
@@ -23,6 +25,7 @@ def png_bytes(width: int, height: int) -> bytes:
 SAMPLE_JPEG_BYTES = (Path(__file__).resolve().parents[1] / "static/sample.jpg").read_bytes()
 PNG = base64.b64encode(png_bytes(280, 280)).decode()
 JPEG = base64.b64encode(SAMPLE_JPEG_BYTES).decode()
+TEST_OPENROUTER_KEY = "sk-or-" + "test" * 8
 
 
 class ValidationTests(unittest.TestCase):
@@ -115,21 +118,67 @@ class DecisionTests(unittest.TestCase):
             }},
         }
         with mock.patch.object(app, "call_decisions", return_value=response) as call:
-            result = app.locate(f"data:image/jpeg;base64,{JPEG}", "the red mug")
+            result = app.locate(
+                f"data:image/jpeg;base64,{JPEG}",
+                "the red mug",
+                TEST_OPENROUTER_KEY,
+            )
         self.assertEqual(result["target"], "the red mug")
         self.assertIn("latency_ms", result)
         self.assertEqual(call.call_args.args[0]["questions"]["target"]["type"], "box")
+        self.assertEqual(call.call_args.args[1], TEST_OPENROUTER_KEY)
 
-    def test_gateway_endpoint_uses_connector_path(self):
+    def test_decisions_url_defaults_to_openrouter(self):
         with mock.patch.dict(app.os.environ, {}, clear=True):
-            self.assertTrue(app.decisions_url().endswith("/alpha/decisions"))
-            self.assertNotIn("/api/alpha/decisions", app.decisions_url())
-
-    def test_direct_endpoint_uses_openrouter_api_path(self):
-        with mock.patch.dict(app.os.environ, {"OPENROUTER_API_KEY": "test"}, clear=True):
             self.assertEqual(
                 app.decisions_url(), "https://openrouter.ai/api/alpha/decisions"
             )
+
+    def test_decisions_url_can_be_overridden(self):
+        with mock.patch.dict(
+            app.os.environ,
+            {"OPENROUTER_DECISIONS_URL": "https://litellm.example/v1/decisions"},
+            clear=True,
+        ):
+            self.assertEqual(
+                app.decisions_url(), "https://litellm.example/v1/decisions"
+            )
+
+    def test_call_decisions_requires_a_key(self):
+        with self.assertRaises(app.AuthError):
+            app.call_decisions({}, "")
+
+    def test_call_decisions_sends_the_users_key_as_bearer(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b'{"answers": {}}'
+
+        with mock.patch.object(app, "urlopen", return_value=FakeResponse()) as mocked:
+            app.call_decisions({"model": "typesafe/jev-1.14"}, TEST_OPENROUTER_KEY)
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "https://openrouter.ai/api/alpha/decisions")
+        self.assertEqual(
+            request.get_header("Authorization"), f"Bearer {TEST_OPENROUTER_KEY}"
+        )
+        self.assertNotIn(TEST_OPENROUTER_KEY.encode(), request.data)
+
+    def test_call_decisions_maps_401_to_auth_error(self):
+        error = HTTPError(
+            "https://openrouter.ai/api/alpha/decisions",
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(b'{"error":{"message":"bad key"}}'),
+        )
+        with mock.patch.object(app, "urlopen", side_effect=error):
+            with self.assertRaises(app.AuthError):
+                app.call_decisions({}, TEST_OPENROUTER_KEY)
 
 
 if __name__ == "__main__":

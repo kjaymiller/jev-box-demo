@@ -2,7 +2,16 @@
 
 const $ = (id) => document.getElementById(id);
 const { cropPixels, planResize } = globalThis.JevGeometry;
-const state = { image: null, width: 0, height: 0, busy: false, box: null, view: "whole" };
+const state = {
+  image: null,
+  width: 0,
+  height: 0,
+  busy: false,
+  box: null,
+  view: "whole",
+  apiKey: null,
+};
+const KEY_STORAGE = "jev-box-openrouter-key";
 
 const elements = {
   dropzone: $("dropzone"),
@@ -26,6 +35,13 @@ const elements = {
   emptyResults: $("emptyResults"),
   results: $("results"),
   raw: $("raw"),
+  keyModal: $("keyModal"),
+  keyForm: $("keyForm"),
+  apiKeyInput: $("apiKeyInput"),
+  keyError: $("keyError"),
+  keyBtn: $("keyBtn"),
+  keyStatus: $("keyStatus"),
+  forgetKeyBtn: $("forgetKeyBtn"),
 };
 
 function setStatus(label, mode = "idle") {
@@ -36,6 +52,74 @@ function setStatus(label, mode = "idle") {
 function showError(message) {
   elements.error.textContent = message;
   elements.error.hidden = !message;
+}
+
+function showKeyError(message) {
+  elements.keyError.textContent = message;
+  elements.keyError.hidden = !message;
+}
+
+function readStoredKey() {
+  try {
+    return sessionStorage.getItem(KEY_STORAGE);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredKey(key) {
+  try {
+    if (key) sessionStorage.setItem(KEY_STORAGE, key);
+    else sessionStorage.removeItem(KEY_STORAGE);
+  } catch {
+    // The key still works for this page when storage is unavailable.
+  }
+}
+
+function updateKeyUI() {
+  const hasKey = Boolean(state.apiKey);
+  elements.keyStatus.textContent = hasKey ? "set" : "required";
+  elements.forgetKeyBtn.hidden = !hasKey;
+}
+
+function openKeyModal() {
+  elements.keyModal.hidden = false;
+  document.body.style.overflow = "hidden";
+  showKeyError("");
+  elements.apiKeyInput.value = "";
+  elements.forgetKeyBtn.hidden = !state.apiKey;
+  setTimeout(() => elements.apiKeyInput.focus(), 0);
+}
+
+function closeKeyModal() {
+  if (!state.apiKey) return;
+  elements.keyModal.hidden = true;
+  document.body.style.overflow = "";
+}
+
+function setApiKey(value) {
+  const key = (value || "").trim();
+  if (!key.startsWith("sk-or-") || key.length < 20) {
+    showKeyError("Enter a valid OpenRouter key. It should start with sk-or-.");
+    return false;
+  }
+  state.apiKey = key;
+  writeStoredKey(key);
+  updateKeyUI();
+  closeKeyModal();
+  return true;
+}
+
+function forgetApiKey() {
+  state.apiKey = null;
+  writeStoredKey(null);
+  updateKeyUI();
+  openKeyModal();
+}
+
+function handleKeySubmit(event) {
+  event.preventDefault();
+  setApiKey(elements.apiKeyInput.value);
 }
 
 function setView(mode) {
@@ -239,6 +323,10 @@ function renderAnswer(result) {
 }
 
 async function locate() {
+  if (!state.apiKey) {
+    openKeyModal();
+    return;
+  }
   if (!state.image || state.busy) return;
   state.busy = true;
   elements.locateBtn.disabled = true;
@@ -250,10 +338,23 @@ async function locate() {
   try {
     const response = await fetch("/api/locate", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-OpenRouter-Key": state.apiKey,
+      },
       body: JSON.stringify({ image: state.image, target: elements.target.value }),
     });
     const result = await response.json();
+    if (response.status === 401) {
+      if (result.code === "key_invalid") {
+        state.apiKey = null;
+        writeStoredKey(null);
+        updateKeyUI();
+      }
+      openKeyModal();
+      showKeyError(result.error || "OpenRouter API key required.");
+      throw new Error(result.error || "OpenRouter API key required.");
+    }
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
     renderAnswer(result);
     setStatus("Box returned", "success");
@@ -275,6 +376,12 @@ elements.locateBtn.addEventListener("click", locate);
 elements.target.addEventListener("input", resetAnswer);
 elements.wholeViewBtn.addEventListener("click", () => setView("whole"));
 elements.cropViewBtn.addEventListener("click", () => setView("crop"));
+elements.keyBtn.addEventListener("click", openKeyModal);
+elements.keyForm.addEventListener("submit", handleKeySubmit);
+elements.forgetKeyBtn.addEventListener("click", forgetApiKey);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !elements.keyModal.hidden) closeKeyModal();
+});
 
 for (const eventName of ["dragenter", "dragover"]) {
   elements.dropzone.addEventListener(eventName, (event) => {
@@ -292,4 +399,12 @@ elements.dropzone.addEventListener("drop", (event) => {
   readFile(event.dataTransfer.files[0]);
 });
 
+const savedKey = readStoredKey();
+if (savedKey && savedKey.startsWith("sk-or-") && savedKey.length >= 20) {
+  state.apiKey = savedKey;
+} else if (savedKey) {
+  writeStoredKey(null);
+}
+updateKeyUI();
+if (!state.apiKey) openKeyModal();
 loadSample();

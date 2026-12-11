@@ -5,6 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
+const TEST_OPENROUTER_KEY = "sk-or-" + "test".repeat(8);
 
 function loadApp() {
   const drawCalls = [];
@@ -40,6 +41,7 @@ function loadApp() {
       textContent: "",
       naturalWidth: 1000,
       naturalHeight: 500,
+      focus() {},
       classList: {
         add: (...names) => names.forEach((name) => classes.add(name)),
         remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -72,6 +74,8 @@ function loadApp() {
     "boxOverlay", "boxLabel", "cropStage", "cropCanvas", "wholeViewBtn",
     "cropViewBtn", "viewSize", "target", "locateBtn", "sampleBtn",
     "uploadBtn", "status", "error", "emptyResults", "results", "raw",
+    "keyModal", "keyForm", "apiKeyInput", "keyError", "keyBtn",
+    "keyStatus", "forgetKeyBtn",
   ];
   for (const id of ids) elements[id] = makeElement(id);
   elements.cropCanvas.getContext = () => ({
@@ -92,6 +96,7 @@ function loadApp() {
   });
 
   const document = {
+    body: { style: {} },
     getElementById(id) {
       if (!elements[id]) elements[id] = makeElement(id);
       return elements[id];
@@ -109,11 +114,20 @@ function loadApp() {
         toDataURL: (mime) => `data:${mime};base64,bm9ybWFsaXplZA==`,
       };
     },
+    addEventListener() {},
   };
+  const storage = new Map();
   const context = vm.createContext({
     console,
     document,
     Image: FakeImage,
+    TEST_OPENROUTER_KEY,
+    setTimeout,
+    sessionStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
     fetch: () => new Promise(() => {}),
   });
   context.globalThis = context;
@@ -122,7 +136,7 @@ function loadApp() {
     context
   );
   vm.runInContext(fs.readFileSync(path.join(ROOT, "static/app.js"), "utf8"), context);
-  return { context, elements, drawCalls };
+  return { context, elements, drawCalls, storage };
 }
 
 test("crop view draws the generated box and whole view restores the image", () => {
@@ -181,6 +195,37 @@ test("setImage normalizes uploads into Jev's dimension bounds", async () => {
   assert.equal(vm.runInContext("state.height", context), 280);
   assert.equal(elements.viewSize.textContent, "280 × 280px · whole");
   assert.equal(elements.locateBtn.disabled, false);
+});
+
+test("setApiKey stores a valid key and updates the UI", () => {
+  const { context, elements, storage } = loadApp();
+  const saved = vm.runInContext(
+    "setApiKey(TEST_OPENROUTER_KEY)",
+    context
+  );
+  assert.equal(saved, true);
+  assert.equal(vm.runInContext("state.apiKey", context), TEST_OPENROUTER_KEY);
+  assert.equal(storage.get("jev-box-openrouter-key"), TEST_OPENROUTER_KEY);
+  assert.equal(elements.keyStatus.textContent, "set");
+  assert.equal(elements.keyModal.hidden, true);
+});
+
+test("invalid keys are rejected without being stored", () => {
+  const { context, elements, storage } = loadApp();
+  const saved = vm.runInContext('setApiKey("not-a-key")', context);
+  assert.equal(saved, false);
+  assert.equal(vm.runInContext("state.apiKey", context), null);
+  assert.equal(storage.has("jev-box-openrouter-key"), false);
+  assert.equal(elements.keyError.hidden, false);
+});
+
+test("forgetting a key clears storage and reopens the prompt", () => {
+  const { context, elements, storage } = loadApp();
+  vm.runInContext("setApiKey(TEST_OPENROUTER_KEY)", context);
+  vm.runInContext("forgetApiKey()", context);
+  assert.equal(vm.runInContext("state.apiKey", context), null);
+  assert.equal(storage.has("jev-box-openrouter-key"), false);
+  assert.equal(elements.keyModal.hidden, false);
 });
 
 test("editing the target clears the old box and disables cropping", () => {

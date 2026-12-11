@@ -32,22 +32,20 @@ class InputError(ValueError):
     """The browser sent an invalid locate request."""
 
 
+class AuthError(RuntimeError):
+    """The caller's OpenRouter key is missing or was rejected."""
+
+
 class UpstreamError(RuntimeError):
-    """OpenRouter or the Sprite connector could not complete the decision."""
+    """OpenRouter could not complete the decision."""
 
 
 def decisions_url() -> str:
     """Resolve the Decisions endpoint without exposing any credential."""
     if os.environ.get("OPENROUTER_DECISIONS_URL"):
         return os.environ["OPENROUTER_DECISIONS_URL"]
-    if os.environ.get("OPENROUTER_API_KEY"):
-        base = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
-        return base.rstrip("/") + "/alpha/decisions"
-    gateway = os.environ.get(
-        "OPENROUTER_GATEWAY_URL",
-        "http://sprite.internal/v1/gateway/openrouter/kYwLWU-aIuxhxJ1_wJbTOw",
-    )
-    return gateway.rstrip("/") + "/alpha/decisions"
+    base = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
+    return base.rstrip("/") + "/alpha/decisions"
 
 
 def validate_target(target: object) -> str:
@@ -151,15 +149,17 @@ def build_decision_request(image: str, target: str) -> dict:
     }
 
 
-def call_decisions(payload: dict) -> dict:
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    api_key = os.environ.get("OPENROUTER_API_KEY")
-    if api_key and not os.environ.get("OPENROUTER_DECISIONS_URL"):
-        headers["Authorization"] = f"Bearer {api_key}"
+def call_decisions(payload: dict, api_key: str) -> dict:
+    if not api_key:
+        raise AuthError("OpenRouter API key required")
     request = Request(
         decisions_url(),
         data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
-        headers=headers,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
         method="POST",
     )
     try:
@@ -171,6 +171,8 @@ def call_decisions(payload: dict) -> dict:
             message = json.loads(detail).get("error", {}).get("message", detail)
         except json.JSONDecodeError:
             message = detail
+        if exc.code in (401, 403):
+            raise AuthError("OpenRouter rejected that API key.") from exc
         raise UpstreamError(f"OpenRouter returned HTTP {exc.code}: {message[:400]}") from exc
     except URLError as exc:
         raise UpstreamError(f"Could not reach OpenRouter: {exc.reason}") from exc
@@ -214,12 +216,12 @@ def parse_decision(response: dict) -> dict:
     }
 
 
-def locate(image: object, target: object) -> dict:
+def locate(image: object, target: object, api_key: str) -> dict:
     clean_target = validate_target(target)
     validate_image(image)
     payload = build_decision_request(image, clean_target)
     started = time.monotonic()
-    response = call_decisions(payload)
+    response = call_decisions(payload, api_key)
     result = parse_decision(response)
     result["latency_ms"] = round((time.monotonic() - started) * 1000)
     result["target"] = clean_target
@@ -281,9 +283,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "model": MODEL,
-                    "auth": "api-key"
-                    if os.environ.get("OPENROUTER_API_KEY")
-                    else "sprite-openrouter-connector",
+                    "auth": "user-openrouter-key",
                 },
             )
             return
@@ -302,6 +302,22 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?", 1)[0] != "/api/locate":
             self.send_json(404, {"error": "Not found"})
             return
+        api_key = self.headers.get("X-OpenRouter-Key", "").strip()
+        if not api_key:
+            self.send_json(
+                401,
+                {"error": "OpenRouter API key required.", "code": "key_required"},
+            )
+            return
+        if not api_key.startswith("sk-or-") or len(api_key) < 20:
+            self.send_json(
+                401,
+                {
+                    "error": "Enter a valid OpenRouter API key (it starts with sk-or-).",
+                    "code": "key_invalid",
+                },
+            )
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -317,10 +333,12 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(body, dict):
                 raise InputError("JSON body must be an object")
-            result = locate(body.get("image"), body.get("target"))
+            result = locate(body.get("image"), body.get("target"), api_key)
             self.send_json(200, {"ok": True, **result})
         except InputError as exc:
             self.send_json(400, {"error": str(exc)})
+        except AuthError as exc:
+            self.send_json(401, {"error": str(exc), "code": "key_invalid"})
         except UpstreamError as exc:
             self.send_json(502, {"error": str(exc)})
         except (UnicodeDecodeError, json.JSONDecodeError):
