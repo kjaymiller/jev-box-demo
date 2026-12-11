@@ -1,5 +1,6 @@
 import base64
 import json
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -9,8 +10,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
 
 
-PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"demo-image").decode()
-JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"demo-image").decode()
+def png_bytes(width: int, height: int) -> bytes:
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + b"\x00\x00\x00\x0dIHDR"
+        + struct.pack(">II", width, height)
+        + b"\x08\x02\x00\x00\x00"
+        + b"\x00\x00\x00\x00"
+    )
+
+
+SAMPLE_JPEG_BYTES = (Path(__file__).resolve().parents[1] / "static/sample.jpg").read_bytes()
+PNG = base64.b64encode(png_bytes(280, 280)).decode()
+JPEG = base64.b64encode(SAMPLE_JPEG_BYTES).decode()
 
 
 class ValidationTests(unittest.TestCase):
@@ -24,9 +36,13 @@ class ValidationTests(unittest.TestCase):
             app.validate_target("x" * 241)
 
     def test_image_accepts_png_and_jpeg_data_urls(self):
-        self.assertEqual(app.validate_image(f"data:image/png;base64,{PNG}"), ("image/png", 18))
         self.assertEqual(
-            app.validate_image(f"data:image/jpeg;base64,{JPEG}"), ("image/jpeg", 14)
+            app.validate_image(f"data:image/png;base64,{PNG}"),
+            ("image/png", len(png_bytes(280, 280))),
+        )
+        self.assertEqual(
+            app.validate_image(f"data:image/jpeg;base64,{JPEG}"),
+            ("image/jpeg", len(SAMPLE_JPEG_BYTES)),
         )
 
     def test_image_rejects_svg_and_mismatched_magic_bytes(self):
@@ -34,6 +50,16 @@ class ValidationTests(unittest.TestCase):
             app.validate_image("data:image/svg+xml;base64,PHN2Zz4=")
         with self.assertRaises(app.InputError):
             app.validate_image(f"data:image/png;base64,{JPEG}")
+
+    def test_image_dimensions_reads_png_and_jpeg(self):
+        self.assertEqual(app.image_dimensions(png_bytes(640, 480), "png"), (640, 480))
+        self.assertEqual(app.image_dimensions(SAMPLE_JPEG_BYTES, "jpeg"), (1200, 826))
+
+    def test_image_rejects_dimensions_outside_jev_bounds(self):
+        for width, height in ((279, 280), (1569, 280), (100, 100)):
+            encoded = base64.b64encode(png_bytes(width, height)).decode()
+            with self.assertRaisesRegex(app.InputError, "280–1568"):
+                app.validate_image(f"data:image/png;base64,{encoded}")
 
 
 class DecisionTests(unittest.TestCase):

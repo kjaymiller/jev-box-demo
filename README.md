@@ -14,10 +14,22 @@ The app also asks a `noul` presence question in the same request. That matters b
 - `noul` question → probability that the target is actually present
 - A browser overlay drawn directly from the typed coordinates
 - A **Crop to box / Whole image** toggle that renders the selected region on a canvas
+- Automatic image normalization to Jev's dimension limits
 - Model, latency, token cost, and the raw response
 - No API key in browser code and no image persistence
 
 The crop is rendered locally in the browser from the original image and the returned edges; switching views does not upload the image again.
+
+## Image limits
+
+Jev rejects images outside **280–1568 pixels per side** with `Invalid image dimensions.` The web UI normalizes every upload before sending it:
+
+- Large photos are downscaled to fit within 1568 px per side.
+- Small images are upscaled to at least 280 px per side.
+- Extreme aspect ratios are letterboxed with white padding rather than cropped.
+- Images are re-encoded through a canvas, which applies browser orientation and strips EXIF metadata.
+
+Direct API callers must send PNG or JPEG data URLs already within those bounds. The server checks dimensions and returns a clear `400` before calling OpenRouter.
 
 ## Architecture
 
@@ -122,5 +134,5 @@ fly sprites config update jev-box-demo -o jay-miller-980-sprites-2 \
 
 - Box is a Jev 1.14 feature and is experimental upstream.
 - Coordinates are fractions of width/height from the top-left corner. Multiply by rendered pixel dimensions to draw or crop.
-- Images must be PNG or JPEG and at most 8 MB.
+- Images must be PNG or JPEG and at most 8 MB; the browser normalizes dimensions to 280–1568 px per side.
 - Box always returns a rectangle. Use the presence probability and your own threshold before acting on it.

@@ -10,6 +10,7 @@ import json
 import mimetypes
 import os
 import re
+import struct
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,8 @@ STATIC_DIR = ROOT / "static"
 MODEL = os.environ.get("JEV_MODEL", "typesafe/jev-1.14")
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_BODY_BYTES = 12 * 1024 * 1024
+MIN_IMAGE_SIDE = 280
+MAX_IMAGE_SIDE = 1568
 DATA_URL_RE = re.compile(r"^data:image/(png|jpeg);base64,([A-Za-z0-9+/=\s]+)$")
 
 
@@ -56,6 +59,45 @@ def validate_target(target: object) -> str:
     return target
 
 
+def image_dimensions(raw: bytes, kind: str) -> tuple[int, int]:
+    """Read PNG/JPEG dimensions without decoding the whole image."""
+    if kind == "png":
+        if len(raw) < 24 or raw[12:16] != b"IHDR":
+            raise InputError("could not read PNG dimensions")
+        return struct.unpack(">II", raw[16:24])
+
+    # JPEG is a sequence of marker segments; the first start-of-frame carries
+    # the dimensions. Stop before the compressed scan data.
+    sof_markers = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+    i = 2
+    while i < len(raw) - 1:
+        while i < len(raw) and raw[i] != 0xFF:
+            i += 1
+        while i < len(raw) and raw[i] == 0xFF:
+            i += 1
+        if i >= len(raw):
+            break
+        marker = raw[i]
+        i += 1
+        if marker in {0xD8, 0xD9, 0x01} or 0xD0 <= marker <= 0xD7:
+            continue
+        if marker == 0xDA or i + 2 > len(raw):
+            break
+        length = int.from_bytes(raw[i:i + 2], "big")
+        if length < 2:
+            break
+        if marker in sof_markers:
+            if i + 7 > len(raw):
+                break
+            height = int.from_bytes(raw[i + 3:i + 5], "big")
+            width = int.from_bytes(raw[i + 5:i + 7], "big")
+            if width <= 0 or height <= 0:
+                break
+            return width, height
+        i += length
+    raise InputError("could not read JPEG dimensions")
+
+
 def validate_image(image: object) -> tuple[str, int]:
     if not isinstance(image, str):
         raise InputError("image must be a PNG or JPEG data URL")
@@ -75,6 +117,15 @@ def validate_image(image: object) -> tuple[str, int]:
         raise InputError("image data is not a PNG")
     if kind == "jpeg" and not raw.startswith(b"\xff\xd8\xff"):
         raise InputError("image data is not a JPEG")
+    width, height = image_dimensions(raw, kind)
+    if not (
+        MIN_IMAGE_SIDE <= width <= MAX_IMAGE_SIDE
+        and MIN_IMAGE_SIDE <= height <= MAX_IMAGE_SIDE
+    ):
+        raise InputError(
+            f"Jev accepts {MIN_IMAGE_SIDE}–{MAX_IMAGE_SIDE} pixels per side; "
+            f"this image is {width}×{height}. The web UI normalizes uploads automatically."
+        )
     return f"image/{kind}", len(raw)
 
 

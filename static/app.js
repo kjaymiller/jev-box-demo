@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const { cropPixels } = globalThis.JevGeometry;
+const { cropPixels, planResize } = globalThis.JevGeometry;
 const state = { image: null, width: 0, height: 0, busy: false, box: null, view: "whole" };
 
 const elements = {
@@ -82,9 +82,55 @@ function resetAnswer() {
   showError("");
 }
 
-function setImage(dataUrl) {
-  state.image = dataUrl;
-  const loaded = new Promise((resolve) => {
+function loadImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The browser could not decode that image."));
+    image.src = dataUrl;
+  });
+}
+
+async function normalizeImage(dataUrl) {
+  const image = await loadImage(dataUrl);
+  const plan = planResize(image.naturalWidth, image.naturalHeight);
+  const canvas = document.createElement("canvas");
+  canvas.width = plan.canvasWidth;
+  canvas.height = plan.canvasHeight;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(
+    image,
+    plan.offsetX, plan.offsetY, plan.drawWidth, plan.drawHeight
+  );
+
+  const mime = dataUrl.startsWith("data:image/png") ? "image/png" : "image/jpeg";
+  let normalized = canvas.toDataURL(mime, 0.92);
+  if (normalized.length > 10_500_000 && mime === "image/png") {
+    normalized = canvas.toDataURL("image/jpeg", 0.9);
+  }
+  if (normalized.length > 11_000_000) {
+    throw new Error("The normalized image is still too large. Choose a smaller image.");
+  }
+  return {
+    dataUrl: normalized,
+    width: canvas.width,
+    height: canvas.height,
+    resized: plan.resized,
+  };
+}
+
+async function setImage(dataUrl) {
+  state.image = null;
+  state.width = 0;
+  state.height = 0;
+  resetAnswer();
+  setStatus("Normalizing image", "busy");
+
+  const prepared = await normalizeImage(dataUrl);
+  state.image = prepared.dataUrl;
+  const loaded = new Promise((resolve, reject) => {
     elements.preview.onload = () => {
       state.width = elements.preview.naturalWidth;
       state.height = elements.preview.naturalHeight;
@@ -93,14 +139,20 @@ function setImage(dataUrl) {
       }
       resolve();
     };
+    elements.preview.onerror = () => reject(new Error("The browser could not display that image."));
   });
-  elements.preview.src = dataUrl;
+  elements.preview.src = prepared.dataUrl;
   elements.emptyState.hidden = true;
   elements.imageStage.hidden = false;
   elements.locateBtn.disabled = false;
   resetAnswer();
-  setStatus("Image ready");
-  return loaded;
+  setStatus(
+    prepared.resized
+      ? `Normalized to ${prepared.width}×${prepared.height}`
+      : "Image ready"
+  );
+  await loaded;
+  return prepared;
 }
 
 function readFile(file) {
@@ -113,7 +165,14 @@ function readFile(file) {
     return;
   }
   const reader = new FileReader();
-  reader.onload = () => setImage(reader.result);
+  reader.onload = async () => {
+    try {
+      await setImage(reader.result);
+    } catch (error) {
+      showError(error.message);
+      setStatus("Needs attention", "error");
+    }
+  };
   reader.onerror = () => showError("The browser could not read that image.");
   reader.readAsDataURL(file);
 }

@@ -10,6 +10,24 @@ function loadApp() {
   const drawCalls = [];
   const elements = {};
 
+  function FakeImage() {
+    this.naturalWidth = 100;
+    this.naturalHeight = 100;
+    this.onload = null;
+    this.onerror = null;
+  }
+  Object.defineProperty(FakeImage.prototype, "src", {
+    get() {
+      return this._src;
+    },
+    set(value) {
+      this._src = value;
+      queueMicrotask(() => {
+        if (this.onload) this.onload();
+      });
+    },
+  });
+
   function makeElement(id) {
     const classes = new Set();
     return {
@@ -60,15 +78,42 @@ function loadApp() {
     drawImage: (...args) => drawCalls.push(args),
   });
 
+  let previewSource = "";
+  Object.defineProperty(elements.preview, "src", {
+    get() {
+      return previewSource;
+    },
+    set(value) {
+      previewSource = value;
+      queueMicrotask(() => {
+        if (elements.preview.onload) elements.preview.onload();
+      });
+    },
+  });
+
   const document = {
     getElementById(id) {
       if (!elements[id]) elements[id] = makeElement(id);
       return elements[id];
     },
+    createElement(tag) {
+      if (tag !== "canvas") return makeElement(tag);
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          fillStyle: "",
+          fillRect() {},
+          drawImage() {},
+        }),
+        toDataURL: (mime) => `data:${mime};base64,bm9ybWFsaXplZA==`,
+      };
+    },
   };
   const context = vm.createContext({
     console,
     document,
+    Image: FakeImage,
     fetch: () => new Promise(() => {}),
   });
   context.globalThis = context;
@@ -118,6 +163,24 @@ test("crop view is unavailable until a box exists", () => {
   `, context);
   assert.equal(vm.runInContext("state.view", context), "whole");
   assert.equal(elements.cropStage.hidden, true);
+});
+
+test("setImage normalizes uploads into Jev's dimension bounds", async () => {
+  const { context, elements } = loadApp();
+  elements.preview.naturalWidth = 280;
+  elements.preview.naturalHeight = 280;
+  await vm.runInContext(
+    'setImage("data:image/jpeg;base64,b3JpZ2luYWw=")',
+    context
+  );
+  assert.equal(
+    vm.runInContext("state.image", context),
+    "data:image/jpeg;base64,bm9ybWFsaXplZA=="
+  );
+  assert.equal(vm.runInContext("state.width", context), 280);
+  assert.equal(vm.runInContext("state.height", context), 280);
+  assert.equal(elements.viewSize.textContent, "280 × 280px · whole");
+  assert.equal(elements.locateBtn.disabled, false);
 });
 
 test("editing the target clears the old box and disables cropping", () => {
