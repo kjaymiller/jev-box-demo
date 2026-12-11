@@ -79,10 +79,11 @@ function loadApp() {
     "cropViewBtn", "viewSize", "target", "threshold", "thresholdValue",
     "locateBtn", "sampleBtn", "uploadBtn", "status", "error",
     "emptyResults", "results", "noResult", "metricGrid", "coordinates",
-    "raw", "keyModal", "keyForm", "apiKeyInput", "keyError", "keyBtn",
+    "raw", "keyModal", "keyForm", "apiKeyInput", "keyError", "keyBtn", "closeKeyBtn",
     "keyStatus", "forgetKeyBtn",
   ];
   for (const id of ids) elements[id] = makeElement(id);
+  elements.keyModal.hidden = true;
   elements.cropCanvas.getContext = () => ({
     drawImage: (...args) => drawCalls.push(args),
   });
@@ -406,6 +407,27 @@ test("invalid keys are rejected without being stored", () => {
   assert.equal(vm.runInContext("state.apiKey", context), null);
   assert.equal(storage.has("jev-box-openrouter-key"), false);
   assert.equal(elements.keyError.hidden, false);
+});
+
+test("the page loads without locking scroll and the key prompt can be dismissed", () => {
+  const { context, elements, document } = loadApp();
+  assert.equal(elements.keyModal.hidden, true);
+  assert.equal(document.body.style.overflow, undefined);
+
+  vm.runInContext("openKeyModal()", context);
+  assert.equal(elements.keyModal.hidden, false);
+  assert.equal(document.body.style.overflow, "hidden");
+
+  for (const handler of elements.closeKeyBtn.listeners.click) handler();
+  assert.equal(elements.keyModal.hidden, true);
+  assert.equal(document.body.style.overflow, "");
+
+  vm.runInContext("openKeyModal()", context);
+  for (const handler of document.listeners.keydown) {
+    handler({ key: "Escape" });
+  }
+  assert.equal(elements.keyModal.hidden, true);
+  assert.equal(document.body.style.overflow, "");
 });
 
 test("forgetting a key clears storage and reopens the prompt", () => {

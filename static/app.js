@@ -47,6 +47,7 @@ const elements = {
   apiKeyInput: $("apiKeyInput"),
   keyError: $("keyError"),
   keyBtn: $("keyBtn"),
+  closeKeyBtn: $("closeKeyBtn"),
   keyStatus: $("keyStatus"),
   forgetKeyBtn: $("forgetKeyBtn"),
 };
@@ -99,7 +100,6 @@ function openKeyModal() {
 }
 
 function closeKeyModal() {
-  if (!state.apiKey) return;
   elements.keyModal.hidden = true;
   document.body.style.overflow = "";
 }
@@ -439,6 +439,7 @@ elements.wholeViewBtn.addEventListener("click", () => setView("whole"));
 elements.cropViewBtn.addEventListener("click", () => setView("crop"));
 elements.keyBtn.addEventListener("click", openKeyModal);
 elements.keyForm.addEventListener("submit", handleKeySubmit);
+elements.closeKeyBtn.addEventListener("click", closeKeyModal);
 elements.forgetKeyBtn.addEventListener("click", forgetApiKey);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !elements.keyModal.hidden) closeKeyModal();
@@ -480,5 +481,4 @@ if (savedKey && savedKey.startsWith("sk-or-") && savedKey.length >= 20) {
 }
 updateKeyUI();
 elements.thresholdValue.textContent = `${Math.round(state.threshold * 100)}%`;
-if (!state.apiKey) openKeyModal();
 loadSample();

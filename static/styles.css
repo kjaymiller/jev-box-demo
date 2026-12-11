@@ -556,6 +556,7 @@ footer a:hover { color: var(--accent); }
 }
 .modal-footer a { color: #98a4b4; text-decoration: none; }
 .modal-footer a:hover { color: var(--accent); }
+.modal-footer > div { display: flex; align-items: center; gap: 14px; }
 
 @media (max-width: 900px) {
   .workspace { grid-template-columns: 1fr; }

@@ -17,7 +17,7 @@ The app also asks a `noul` presence question in the same request. That matters b
 - Automatic image normalization to Jev's dimension limits
 - Paste, drag-and-drop, or browse for an image
 - An adjustable **presence threshold** (default 50%) that returns **No result** when Jev's Noul probability is too low
-- A bring-your-own-key prompt for OpenRouter
+- A bring-your-own-key prompt that appears when a lookup needs access, with **Not now** and Escape to keep browsing
 - Model, latency, token cost, and the raw response
 - No image persistence and no server-side key storage
 
