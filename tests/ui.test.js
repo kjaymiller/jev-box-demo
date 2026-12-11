@@ -42,6 +42,11 @@ function loadApp() {
       naturalWidth: 1000,
       naturalHeight: 500,
       focus() {},
+      listeners: {},
+      addEventListener(type, handler) {
+        if (!this.listeners[type]) this.listeners[type] = [];
+        this.listeners[type].push(handler);
+      },
       classList: {
         add: (...names) => names.forEach((name) => classes.add(name)),
         remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -60,7 +65,6 @@ function loadApp() {
       getAttribute(name) {
         return this.attributes[name];
       },
-      addEventListener() {},
       querySelector(selector) {
         if (!this.children) this.children = {};
         if (!this.children[selector]) this.children[selector] = makeElement(`${id}:${selector}`);
@@ -195,6 +199,41 @@ test("setImage normalizes uploads into Jev's dimension bounds", async () => {
   assert.equal(vm.runInContext("state.height", context), 280);
   assert.equal(elements.viewSize.textContent, "280 × 280px · whole");
   assert.equal(elements.locateBtn.disabled, false);
+});
+
+test("Enter locates while Shift+Enter leaves the newline alone", () => {
+  const { context, elements } = loadApp();
+  vm.runInContext(`
+    state.apiKey = TEST_OPENROUTER_KEY;
+    state.image = "data:image/jpeg;base64,test";
+  `, context);
+
+  const enter = {
+    key: "Enter",
+    shiftKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  };
+  for (const handler of elements.target.listeners.keydown) handler(enter);
+  assert.equal(enter.defaultPrevented, true);
+  assert.equal(vm.runInContext("state.busy", context), true);
+
+  const shiftEnter = {
+    key: "Enter",
+    shiftKey: true,
+    isComposing: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+  };
+  const fresh = loadApp();
+  vm.runInContext(`
+    state.apiKey = TEST_OPENROUTER_KEY;
+    state.image = "data:image/jpeg;base64,test";
+  `, fresh.context);
+  for (const handler of fresh.elements.target.listeners.keydown) handler(shiftEnter);
+  assert.equal(shiftEnter.defaultPrevented, false);
+  assert.equal(vm.runInContext("state.busy", fresh.context), false);
 });
 
 test("setApiKey stores a valid key and updates the UI", () => {

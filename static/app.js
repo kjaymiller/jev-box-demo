@@ -374,6 +374,12 @@ elements.fileInput.addEventListener("change", () => readFile(elements.fileInput.
 elements.sampleBtn.addEventListener("click", () => loadSample({ run: true }));
 elements.locateBtn.addEventListener("click", locate);
 elements.target.addEventListener("input", resetAnswer);
+elements.target.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    locate();
+  }
+});
 elements.wholeViewBtn.addEventListener("click", () => setView("whole"));
 elements.cropViewBtn.addEventListener("click", () => setView("crop"));
 elements.keyBtn.addEventListener("click", openKeyModal);
